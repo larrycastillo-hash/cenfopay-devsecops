@@ -374,8 +374,15 @@ jobs:
 
       - name: Levantar CenfoPay (base de datos + aplicación)
         run: |
+          # Compose >= 2.40 no admite secretos desde variables en servicios read_only:
+          # se entregan como archivos temporales (.secrets/ esta en .gitignore).
+          mkdir -p .secrets
+          printf %s "$DB_PASSWORD" > .secrets/db_password
+          printf %s "$SECRET_KEY" > .secrets/secret_key
+          chmod 644 .secrets/db_password .secrets/secret_key
+          printf 'secrets:\n  db_password: !override\n    file: ./.secrets/db_password\n  secret_key: !override\n    file: ./.secrets/secret_key\n' > .secrets/compose.ci.yml
           read -ra archivos <<< "${COMPOSE_ARCHIVOS}"
-          docker compose "${archivos[@]}" up -d --build db app
+          docker compose "${archivos[@]}" -f .secrets/compose.ci.yml up -d --build db app
           for _ in $(seq 1 30); do
             curl -fsS http://127.0.0.1:8000/salud && break
             sleep 2
